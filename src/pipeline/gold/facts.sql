@@ -1,4 +1,5 @@
 -- Gold facts: the events we measure. Two facts at two grains, sharing the same dimensions.
+-- Security: both facts have a row filter on region and nation.
 
 -- Step 1. Match each order to the customer version that was valid on the order date.
 -- Both facts use this view, so an order and its lines always get the same customer version.
@@ -31,6 +32,7 @@ CREATE OR REFRESH MATERIALIZED VIEW gold.fct_orders (
 )
 COMMENT 'Grain: one row per order.'
 TBLPROPERTIES ('quality' = 'gold')
+WITH ROW FILTER meridian_t13.gov.region_filter ON (region_key, nation_key)
 AS SELECT
   order_key, customer_version_key, customer_key, order_date, nation_key, region_key,
   order_status, order_priority, total_price AS order_total_price
@@ -60,6 +62,7 @@ CREATE OR REFRESH MATERIALIZED VIEW gold.fct_order_lines (
 )
 COMMENT 'Grain: one row per order line.'
 TBLPROPERTIES ('quality' = 'gold')
+WITH ROW FILTER meridian_t13.gov.region_filter ON (region_key, nation_key)
 AS SELECT
   l.order_key,
   CAST(l.line_number AS INT)                                           AS line_number,
