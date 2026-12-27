@@ -1,0 +1,18 @@
+# The six schemas and the landing volume. The catalog itself is created once by hand.
+resources:
+  schemas:
+    landing: { catalog_name: "${var.catalog}", name: landing, comment: Raw file drops }
+    bronze: { catalog_name: "${var.catalog}", name: bronze, comment: Append-only raw tables }
+    silver: { catalog_name: "${var.catalog}", name: silver, comment: "Validated, conformed tables" }
+    gold: { catalog_name: "${var.catalog}", name: gold, comment: Business-ready models and metric views }
+    gov: { catalog_name: "${var.catalog}", name: gov, comment: Security functions and entitlement tables }
+    ops: { catalog_name: "${var.catalog}", name: ops, comment: Data quality results and monitoring }
+
+  volumes:
+    raw_files:
+      catalog_name: ${var.catalog}
+      # Pointing at the schema resource makes the bundle create the schema first.
+      schema_name: ${resources.schemas.landing.name}
+      name: raw_files
+      volume_type: MANAGED
+      comment: Landing zone for batch file drops

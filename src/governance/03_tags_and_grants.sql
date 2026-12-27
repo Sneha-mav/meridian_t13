@@ -2,7 +2,9 @@
 -- Run this file AFTER the pipeline has rebuilt the Gold tables, on your SQL warehouse.
 -- Safe to rerun.
 
-USE CATALOG meridian_t13;
+DECLARE OR REPLACE VARIABLE target_catalog STRING;
+SET VAR target_catalog = {{catalog}};
+USE CATALOG IDENTIFIER(target_catalog);
 
 -- PART A. Every schema gets its layer and its sensitivity.
 ALTER SCHEMA landing SET TAGS ('medallion_layer' = 'landing', 'sensitivity' = 'confidential');
@@ -39,7 +41,9 @@ ALTER STREAMING TABLE bronze.supplier ALTER COLUMN s_acctbal
   SET TAGS ('sensitivity' = 'confidential', 'pii_type' = 'financial');
 
 -- PART D. Consumers may read Gold only. They get no permission on any other schema.
-GRANT USE CATALOG ON CATALOG meridian_t13 TO `t13_consumers`;
+DECLARE OR REPLACE VARIABLE grant_statement STRING;
+SET VAR grant_statement = 'GRANT USE CATALOG ON CATALOG ' || target_catalog || ' TO `t13_consumers`';
+EXECUTE IMMEDIATE grant_statement;
 GRANT USE SCHEMA  ON SCHEMA gold          TO `t13_consumers`;
 GRANT SELECT ON gold.fct_orders      TO `t13_consumers`;
 GRANT SELECT ON gold.fct_order_lines TO `t13_consumers`;

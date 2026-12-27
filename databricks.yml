@@ -1,0 +1,65 @@
+# Project Meridian, trainee 13. One bundle deploys the whole project.
+#   databricks bundle validate --strict -t dev
+#   databricks bundle deploy -t dev
+bundle:
+  name: meridian_t13
+
+include:
+  - resources/*.yml
+
+# Do not upload screenshots with the code.
+sync:
+  exclude:
+    - docs/**
+
+variables:
+  catalog:
+    description: Catalog that holds the schemas, tables and files of this target.
+  trainee:
+    description: Trainee number, used in resource names.
+    default: t13
+  warehouse_id:
+    description: SQL warehouse for the metric view, tags and grants. Found by its name.
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  schedule_status:
+    description: PAUSED or UNPAUSED. Development always deploys PAUSED.
+    default: PAUSED
+
+# Development mode adds a prefix to names. Without this line it would also rename our schemas,
+# and the code would no longer find silver, gold and gov. Our dev copy has its own catalog instead.
+experimental:
+  skip_name_prefix_for_schema: true
+
+targets:
+  # Practice copy: own catalog, "[dev ...]" in front of job and pipeline names, schedule paused.
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: meridian_t13_dev
+
+  # The real project. Deploys only from the main branch.
+  prod:
+    mode: production
+    git:
+      branch: main
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: meridian_t13
+      # Stays paused until the final phase, because each scheduled run lands one of our 8 batches.
+      schedule_status: PAUSED
+    # Production holds real tables and files. A deploy that would delete them must fail.
+    resources:
+      schemas:
+        landing: { lifecycle: { prevent_destroy: true } }
+        bronze: { lifecycle: { prevent_destroy: true } }
+        silver: { lifecycle: { prevent_destroy: true } }
+        gold: { lifecycle: { prevent_destroy: true } }
+        gov: { lifecycle: { prevent_destroy: true } }
+        ops: { lifecycle: { prevent_destroy: true } }
+      volumes:
+        raw_files: { lifecycle: { prevent_destroy: true } }
+      pipelines:
+        meridian_pipeline: { lifecycle: { prevent_destroy: true } }

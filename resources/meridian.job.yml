@@ -1,0 +1,83 @@
+# One job runs the project from start to finish. At most two tasks run at the same time.
+resources:
+  jobs:
+    meridian_job:
+      name: meridian_${var.trainee}_job
+      description: Lands one batch, refreshes all layers and checks the result.
+      max_concurrent_runs: 1
+      timeout_seconds: 5400
+      tags:
+        project: meridian_${var.trainee}
+
+      # You can change these for one run without changing any code.
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: batch_number        # a number, or "next"
+          default: next
+        - name: min_fact_rows       # the gate fails when a fact table has fewer rows
+          default: "1"
+
+      # Every day at 06:00 in India.
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Asia/Kolkata
+        pause_status: ${var.schedule_status}
+
+      # The address is looked up when you deploy, so it is not stored in Git.
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+
+      tasks:
+        - task_key: setup_governance
+          notebook_task:
+            notebook_path: ../src/governance/setup_governance.py
+
+        - task_key: land_files
+          depends_on:
+            - task_key: setup_governance
+          notebook_task:
+            notebook_path: ../src/landing/landing_simulator.py
+
+        - task_key: run_pipeline
+          depends_on:
+            - task_key: land_files
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.meridian_pipeline.id}
+
+        - task_key: build_metric_view
+          depends_on:
+            - task_key: run_pipeline
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/metrics/mv_trading_kpis.sql
+
+        - task_key: visual_data_prep
+          depends_on:
+            - task_key: run_pipeline
+          notebook_task:
+            notebook_path: ../src/designer/vdp_top_customers.designer.ipynb
+
+        # Needs the metric view, because it gives consumers permission to read it.
+        - task_key: tags_and_grants
+          depends_on:
+            - task_key: build_metric_view
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/governance/03_tags_and_grants.sql
+
+        - task_key: quality_gate
+          depends_on:
+            - task_key: tags_and_grants
+            - task_key: visual_data_prep
+          notebook_task:
+            notebook_path: ../src/quality/quality_gate.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              attempt: "{{task.execution_count}}"
+          # A failed check will not fix itself, so do not retry. Serverless needs both lines.
+          max_retries: 0
+          disable_auto_optimization: true

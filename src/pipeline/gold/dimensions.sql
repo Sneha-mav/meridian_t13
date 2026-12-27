@@ -9,15 +9,15 @@ CREATE OR REFRESH MATERIALIZED VIEW gold.dim_customer (
   market_segment       STRING        COMMENT 'Market segment during this version.',
   nation_key           BIGINT        COMMENT 'Nation of the customer. Joins to dim_nation.',
   region_key           BIGINT        COMMENT 'Region of the customer. Used for row-level security.',
-  phone                STRING        MASK meridian_t13.gov.mask_phone COMMENT 'Contact phone number. Sensitive.',
-  account_balance      DECIMAL(18,2) MASK meridian_t13.gov.mask_balance COMMENT 'Account balance. Sensitive.',
+  phone                STRING        MASK ${meridian.catalog}.gov.mask_phone COMMENT 'Contact phone number. Sensitive.',
+  account_balance      DECIMAL(18,2) MASK ${meridian.catalog}.gov.mask_balance COMMENT 'Account balance. Sensitive.',
   valid_from           DATE          COMMENT 'First day on which this version is valid.',
   valid_to             DATE          COMMENT 'Day on which the next version starts. Empty for the current version.',
   is_current           BOOLEAN       COMMENT 'True for the version that is valid today.'
 )
 COMMENT 'Grain: one row per version of a customer (SCD Type 2).'
 TBLPROPERTIES ('quality' = 'gold')
-WITH ROW FILTER meridian_t13.gov.region_filter ON (region_key, nation_key)
+WITH ROW FILTER ${meridian.catalog}.gov.region_filter ON (region_key, nation_key)
 AS SELECT
   concat(c.customer_key, '-', date_format(c.__START_AT, 'yyyyMMdd')) AS customer_version_key,
   c.customer_key, c.customer_name, c.market_segment,
@@ -61,7 +61,7 @@ CREATE OR REFRESH MATERIALIZED VIEW gold.dim_supplier (
   supplier_name   STRING        COMMENT 'Supplier name.',
   nation_key      BIGINT        COMMENT 'Nation of the supplier. Joins to dim_nation.',
   region_key      BIGINT        COMMENT 'Region of the supplier.',
-  account_balance DECIMAL(18,2) MASK meridian_t13.gov.mask_balance COMMENT 'Account balance. Sensitive.'
+  account_balance DECIMAL(18,2) MASK ${meridian.catalog}.gov.mask_balance COMMENT 'Account balance. Sensitive.'
 )
 COMMENT 'Grain: one row per supplier.'
 TBLPROPERTIES ('quality' = 'gold')
