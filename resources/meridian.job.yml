@@ -17,7 +17,7 @@ resources:
           default: next
         - name: min_fact_rows       # the gate fails when a fact table has fewer rows
           default: "1"
-        - name: top_n 
+        - name: top_n               # customers per segment in the visual data prep
           default: "10"
 
       # Every day at 06:00 in India.
@@ -48,14 +48,29 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.meridian_pipeline.id}
 
-        - task_key: build_metric_view
+        # Gold once finished before Silver in the same update and missed a batch.
+        # This task refreshes only Gold, after Silver is complete.
+        - task_key: refresh_gold
           depends_on:
             - task_key: run_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.meridian_pipeline.id}
+            refresh_selection:
+              - ${var.catalog}.gold.fct_orders
+              - ${var.catalog}.gold.fct_order_lines
+              - ${var.catalog}.gold.dim_customer
+              - ${var.catalog}.gold.dim_nation
+              - ${var.catalog}.gold.dim_part
+              - ${var.catalog}.gold.dim_supplier
+              - ${var.catalog}.gold.dim_date
+
+        - task_key: build_metric_view
+          depends_on:
+            - task_key: refresh_gold
           sql_task:
             warehouse_id: ${var.warehouse_id}
             file:
               path: ../src/metrics/mv_trading_kpis.sql
-
 
         - task_key: visual_data_prep
           depends_on:
