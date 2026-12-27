@@ -1,0 +1,17 @@
+# One pipeline builds Bronze, Silver and Gold. Free Edition allows one active pipeline.
+resources:
+  pipelines:
+    meridian_pipeline:
+      name: meridian_${var.trainee}_pipeline
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
+      continuous: false
+      root_path: ../src/pipeline
+      libraries:
+        - glob:
+            include: ../src/pipeline/**
+      # The code reads these two settings, so the same files work in both catalogs.
+      configuration:
+        meridian.catalog: ${var.catalog}
+        meridian.landing_path: /Volumes/${var.catalog}/landing/raw_files
