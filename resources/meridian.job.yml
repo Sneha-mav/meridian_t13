@@ -32,13 +32,13 @@ resources:
       tasks:
         - task_key: setup_governance
           notebook_task:
-            notebook_path: ../src/governance/setup_governance.py
+            notebook_path: ../src/governance/setup_governance.ipynb
 
         - task_key: land_files
           depends_on:
             - task_key: setup_governance
           notebook_task:
-            notebook_path: ../src/landing/landing_simulator.py
+            notebook_path: ../src/landing/landing_simulator.ipynb
 
         - task_key: run_pipeline
           depends_on:
@@ -74,7 +74,7 @@ resources:
             - task_key: tags_and_grants
             - task_key: visual_data_prep
           notebook_task:
-            notebook_path: ../src/quality/quality_gate.py
+            notebook_path: ../src/quality/quality_gate.ipynb
             base_parameters:
               job_run_id: "{{job.run_id}}"
               attempt: "{{task.execution_count}}"
