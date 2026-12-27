@@ -1,0 +1,11 @@
+# The KPI dashboard. It exists only in production, because its queries read the prod catalog.
+targets:
+  prod:
+    resources:
+      dashboards:
+        trading_dashboard:
+          display_name: Meridian Trading
+          file_path: ../src/dashboards/meridian_trading.lvdash.json
+          warehouse_id: ${var.warehouse_id}
+          # false = every viewer runs the queries as themselves, so row filters and masks still work.
+          embed_credentials: false
