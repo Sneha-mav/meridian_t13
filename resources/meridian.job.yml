@@ -52,7 +52,7 @@ resources:
           sql_task:
             warehouse_id: ${var.warehouse_id}
             file:
-              path: ../src/metrics/mv_trading_kpis.sql.dbquery.ipynb
+              path: ../src/metrics/mv_trading_kpis.sql
 
 
         - task_key: visual_data_prep
