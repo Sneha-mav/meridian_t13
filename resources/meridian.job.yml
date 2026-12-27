@@ -17,6 +17,8 @@ resources:
           default: next
         - name: min_fact_rows       # the gate fails when a fact table has fewer rows
           default: "1"
+        - name: top_n 
+          default: "10"
 
       # Every day at 06:00 in India.
       schedule:
