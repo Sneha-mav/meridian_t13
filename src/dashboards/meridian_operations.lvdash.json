@@ -1,0 +1,1619 @@
+{
+  "datasets": [
+    {
+      "name": "ds_runs",
+      "displayName": "Job runs",
+      "queryLines": [
+        "WITH job AS (\n",
+        "  SELECT workspace_id, job_id\n",
+        "  FROM system.lakeflow.jobs\n",
+        "  GROUP BY workspace_id, job_id\n",
+        "  HAVING max_by(name, change_time) = 'meridian_t13_job'\n",
+        "),\n",
+        "slices AS (\n",
+        "  SELECT r.run_id, r.period_start_time, r.period_end_time, r.result_state,\n",
+        "         COUNT(r.result_state) OVER (PARTITION BY r.run_id ORDER BY r.period_end_time, r.period_start_time\n",
+        "                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) + 1 AS attempt\n",
+        "  FROM system.lakeflow.job_run_timeline r\n",
+        "  JOIN job ON job.workspace_id = r.workspace_id AND job.job_id = r.job_id\n",
+        "),\n",
+        "runs AS (\n",
+        "  SELECT run_id, attempt, MIN(period_start_time) AS started, MAX(period_end_time) AS ended,\n",
+        "         MAX(result_state) AS result\n",
+        "  FROM slices\n",
+        "  GROUP BY run_id, attempt\n",
+        "  HAVING MAX(result_state) IS NOT NULL\n",
+        "),\n",
+        "task_runs AS (\n",
+        "  SELECT t.job_run_id, t.run_id, t.task_key, MIN(t.period_start_time) AS started, MAX(t.period_end_time) AS ended,\n",
+        "         MAX(t.result_state) AS result\n",
+        "  FROM system.lakeflow.job_task_run_timeline t\n",
+        "  JOIN job ON job.workspace_id = t.workspace_id AND job.job_id = t.job_id\n",
+        "  GROUP BY t.job_run_id, t.run_id, t.task_key\n",
+        "  HAVING MAX(t.result_state) IS NOT NULL\n",
+        ")\n",
+        "SELECT date_format(convert_timezone('Asia/Kolkata', r.started), 'yyyy-MM-dd HH:mm') AS started_at, r.attempt, r.result,\n",
+        "       round((unix_timestamp(r.ended) - unix_timestamp(r.started)) / 60, 1) AS minutes,\n",
+        "       concat_ws(', ', collect_set(t.task_key)) AS failed_tasks, r.run_id\n",
+        "FROM runs r\n",
+        "LEFT JOIN task_runs t\n",
+        "  ON t.job_run_id = r.run_id AND t.result IN ('FAILED', 'ERROR', 'TIMED_OUT')\n",
+        " AND t.ended BETWEEN r.started AND r.ended\n",
+        "GROUP BY r.started, r.ended, r.attempt, r.result, r.run_id\n",
+        "ORDER BY started_at DESC\n"
+      ]
+    },
+    {
+      "name": "ds_latest",
+      "displayName": "Latest run",
+      "queryLines": [
+        "WITH job AS (\n",
+        "  SELECT workspace_id, job_id\n",
+        "  FROM system.lakeflow.jobs\n",
+        "  GROUP BY workspace_id, job_id\n",
+        "  HAVING max_by(name, change_time) = 'meridian_t13_job'\n",
+        "),\n",
+        "slices AS (\n",
+        "  SELECT r.run_id, r.period_start_time, r.period_end_time, r.result_state,\n",
+        "         COUNT(r.result_state) OVER (PARTITION BY r.run_id ORDER BY r.period_end_time, r.period_start_time\n",
+        "                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) + 1 AS attempt\n",
+        "  FROM system.lakeflow.job_run_timeline r\n",
+        "  JOIN job ON job.workspace_id = r.workspace_id AND job.job_id = r.job_id\n",
+        "),\n",
+        "runs AS (\n",
+        "  SELECT run_id, attempt, MIN(period_start_time) AS started, MAX(period_end_time) AS ended,\n",
+        "         MAX(result_state) AS result\n",
+        "  FROM slices\n",
+        "  GROUP BY run_id, attempt\n",
+        "  HAVING MAX(result_state) IS NOT NULL\n",
+        "),\n",
+        "checks AS (\n",
+        "  SELECT status, RANK() OVER (ORDER BY checked_at DESC) AS newest\n",
+        "  FROM meridian_t13.ops.quality_results\n",
+        ")\n",
+        "SELECT (SELECT max_by(result, ended) FROM runs) AS last_result,\n",
+        "       (SELECT date_format(convert_timezone('Asia/Kolkata', MAX(ended)), 'yyyy-MM-dd HH:mm') FROM runs) AS last_finished,\n",
+        "       (SELECT COUNT(*) FROM runs WHERE result <> 'SUCCEEDED') AS failed_attempts,\n",
+        "       (SELECT COUNT(*) FROM checks WHERE newest = 1 AND status <> 'PASS') AS failed_checks\n"
+      ]
+    },
+    {
+      "name": "ds_tasks",
+      "displayName": "Task duration",
+      "queryLines": [
+        "WITH job AS (\n",
+        "  SELECT workspace_id, job_id\n",
+        "  FROM system.lakeflow.jobs\n",
+        "  GROUP BY workspace_id, job_id\n",
+        "  HAVING max_by(name, change_time) = 'meridian_t13_job'\n",
+        "),\n",
+        "task_runs AS (\n",
+        "  SELECT t.job_run_id, t.run_id, t.task_key, MIN(t.period_start_time) AS started, MAX(t.period_end_time) AS ended,\n",
+        "         MAX(t.result_state) AS result\n",
+        "  FROM system.lakeflow.job_task_run_timeline t\n",
+        "  JOIN job ON job.workspace_id = t.workspace_id AND job.job_id = t.job_id\n",
+        "  GROUP BY t.job_run_id, t.run_id, t.task_key\n",
+        "  HAVING MAX(t.result_state) IS NOT NULL\n",
+        ")\n",
+        "SELECT task_key, round(AVG(unix_timestamp(ended) - unix_timestamp(started)) / 60, 1) AS average_minutes, COUNT(*) AS task_runs\n",
+        "FROM task_runs\n",
+        "WHERE result = 'SUCCEEDED'\n",
+        "GROUP BY task_key\n",
+        "ORDER BY average_minutes DESC\n"
+      ]
+    },
+    {
+      "name": "ds_updates",
+      "displayName": "Pipeline updates",
+      "queryLines": [
+        "WITH pipeline AS (\n",
+        "  SELECT workspace_id, pipeline_id\n",
+        "  FROM system.lakeflow.pipelines\n",
+        "  GROUP BY workspace_id, pipeline_id\n",
+        "  HAVING max_by(name, change_time) = 'meridian_t13_pipeline'\n",
+        ")\n",
+        "SELECT date_format(convert_timezone('Asia/Kolkata', MIN(u.period_start_time)), 'yyyy-MM-dd HH:mm') AS started_at,\n",
+        "       MAX(u.result_state) AS result,\n",
+        "       CASE WHEN MAX(size(u.refresh_selection)) > 0 THEN 'Selected tables' ELSE 'All tables' END AS scope,\n",
+        "       round((unix_timestamp(MAX(u.period_end_time)) - unix_timestamp(MIN(u.period_start_time))) / 60, 1) AS minutes, u.update_id\n",
+        "FROM system.lakeflow.pipeline_update_timeline u\n",
+        "JOIN pipeline p ON p.workspace_id = u.workspace_id AND p.pipeline_id = u.pipeline_id\n",
+        "GROUP BY u.update_id\n",
+        "HAVING MAX(u.result_state) IS NOT NULL\n",
+        "ORDER BY started_at DESC\n"
+      ]
+    },
+    {
+      "name": "ds_rules",
+      "displayName": "Expectations per update",
+      "queryLines": [
+        "WITH rules AS (\n",
+        "  SELECT origin.update_id AS update_id, timestamp AS event_time,\n",
+        "         explode(from_json(get_json_object(details, '$.flow_progress.data_quality.expectations'),\n",
+        "           'array<struct<name: string, dataset: string, passed_records: bigint, failed_records: bigint>>')) AS rule\n",
+        "  FROM event_log(TABLE(meridian_t13.silver.orders))\n",
+        "  WHERE event_type = 'flow_progress'\n",
+        ")\n",
+        "SELECT date_format(convert_timezone('Asia/Kolkata', MIN(MIN(event_time)) OVER (PARTITION BY update_id)), 'yyyy-MM-dd HH:mm') AS update_time,\n",
+        "       element_at(split(rule.dataset, '[.]'), -1) AS table_name, rule.name AS rule_name,\n",
+        "       SUM(rule.passed_records) AS passed, SUM(rule.failed_records) AS failed,\n",
+        "       SUM(rule.failed_records) / nullif(SUM(rule.passed_records) + SUM(rule.failed_records), 0) AS failed_share\n",
+        "FROM rules\n",
+        "GROUP BY update_id, rule.dataset, rule.name\n",
+        "ORDER BY update_time DESC, failed DESC\n"
+      ]
+    },
+    {
+      "name": "ds_quality",
+      "displayName": "Quality gate results",
+      "queryLines": [
+        "SELECT date_format(convert_timezone('Asia/Kolkata', checked_at), 'yyyy-MM-dd HH:mm') AS checked_time, job_run_id, attempt, check_name, problems, status\n",
+        "FROM meridian_t13.ops.quality_results\n",
+        "ORDER BY CASE WHEN status = 'PASS' THEN 1 ELSE 0 END, checked_at DESC, check_name\n"
+      ]
+    },
+    {
+      "name": "ds_usage",
+      "displayName": "Usage (DBU)",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT workspace_id, job_id, max_by(name, change_time) AS name\n",
+        "  FROM system.lakeflow.jobs GROUP BY workspace_id, job_id\n",
+        "),\n",
+        "pipelines AS (\n",
+        "  SELECT workspace_id, pipeline_id, max_by(name, change_time) AS name\n",
+        "  FROM system.lakeflow.pipelines GROUP BY workspace_id, pipeline_id\n",
+        ")\n",
+        "SELECT u.usage_date, u.billing_origin_product AS product,\n",
+        "       regexp_replace(COALESCE(p.name, j.name,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN 'SQL warehouse' ELSE 'Other: ' || u.billing_origin_product END),\n",
+        "         '^.dev [^ ]+ ', '(dev) ') AS workload,\n",
+        "       SUM(u.usage_quantity) AS dbu\n",
+        "FROM system.billing.usage u\n",
+        "LEFT JOIN pipelines p ON p.workspace_id = u.workspace_id AND p.pipeline_id = u.usage_metadata.dlt_pipeline_id\n",
+        "LEFT JOIN jobs j ON j.workspace_id = u.workspace_id AND j.job_id = u.usage_metadata.job_id\n",
+        "WHERE u.usage_unit = 'DBU' AND u.usage_date >= current_date() - 30\n",
+        "GROUP BY ALL\n",
+        "ORDER BY u.usage_date\n"
+      ]
+    },
+    {
+      "name": "ds_queries",
+      "displayName": "Slow queries",
+      "queryLines": [
+        "SELECT date_format(convert_timezone('Asia/Kolkata', start_time), 'yyyy-MM-dd HH:mm') AS started_at,\n",
+        "       CASE WHEN query_source.job_info.job_id IS NOT NULL THEN 'Job'\n",
+        "            WHEN query_source.dashboard_id IS NOT NULL THEN 'Dashboard'\n",
+        "            WHEN query_source.notebook_id IS NOT NULL THEN 'Notebook'\n",
+        "            WHEN query_source.sql_query_id IS NOT NULL THEN 'SQL Editor'\n",
+        "            ELSE 'Other' END AS source,\n",
+        "       statement_type, execution_status AS status, round(total_duration_ms / 1000, 1) AS seconds,\n",
+        "       round((COALESCE(waiting_for_compute_duration_ms, 0) + COALESCE(waiting_at_capacity_duration_ms, 0)) / 1000, 1) AS waiting_seconds,\n",
+        "       read_rows, left(regexp_replace(statement_text, '[ \\n]+', ' '), 100) AS query_start\n",
+        "FROM system.query.history\n",
+        "WHERE start_time >= current_date() - 30\n",
+        "ORDER BY total_duration_ms DESC\n",
+        "LIMIT 50\n"
+      ]
+    },
+    {
+      "name": "ds_lineage",
+      "displayName": "Sources of Gold",
+      "queryLines": [
+        "SELECT target_table_name AS gold_table, source_table_schema AS source_layer, source_table_name AS source_table,\n",
+        "       date_format(convert_timezone('Asia/Kolkata', MAX(event_time)), 'yyyy-MM-dd HH:mm') AS last_seen\n",
+        "FROM system.access.table_lineage\n",
+        "WHERE target_table_catalog = 'meridian_t13' AND target_table_schema = 'gold'\n",
+        "  AND source_table_catalog = 'meridian_t13' AND source_table_full_name <> target_table_full_name\n",
+        "  AND source_table_name NOT LIKE '!_!_%' ESCAPE '!' AND target_table_name NOT LIKE '!_!_%' ESCAPE '!'\n",
+        "  AND event_date >= current_date() - 90\n",
+        "GROUP BY target_table_name, source_table_schema, source_table_name\n",
+        "ORDER BY gold_table, source_layer, source_table\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "run_health",
+      "displayName": "Run health",
+      "layout": [
+        {
+          "widget": {
+            "name": "health_title",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Meridian Operations: run health\n",
+                    "\n",
+                    "Is the platform healthy, and where is it not? Times are in India time. System tables can be about one hour late.\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "last_result",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "last_result",
+                      "expression": "`last_result`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Result of the last run",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "last_result",
+                  "displayName": "Result of the last run"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "last_finished",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "last_finished",
+                      "expression": "`last_finished`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Last run finished",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "last_finished",
+                  "displayName": "Last run finished"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "failed_attempts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "failed_attempts",
+                      "expression": "`failed_attempts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Attempts that did not succeed",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Includes failures that a repair fixed later.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_attempts",
+                  "displayName": "Attempts that did not succeed"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "failed_checks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "failed_checks",
+                      "expression": "`failed_checks`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Failed checks in the last quality gate",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_checks",
+                  "displayName": "Failed checks in the last quality gate"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "run_minutes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "sum(minutes)",
+                      "expression": "SUM(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Job runs: minutes and result",
+                  "fields": []
+                },
+                "description": {
+                  "value": "A repair is shown as a new attempt.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Started",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(minutes)",
+                  "displayName": "Minutes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "result",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCEEDED",
+                        "color": "#3C9D7C"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#D1495B"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "task_minutes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_tasks",
+                  "fields": [
+                    {
+                      "name": "sum(average_minutes)",
+                      "expression": "SUM(`average_minutes`)"
+                    },
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Average minutes per task",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Successful task runs only.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#3672E9"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(average_minutes)",
+                  "displayName": "Minutes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "task_key",
+                  "displayName": "Task",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "run_list",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "attempt",
+                      "expression": "`attempt`"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    },
+                    {
+                      "name": "minutes",
+                      "expression": "`minutes`"
+                    },
+                    {
+                      "name": "failed_tasks",
+                      "expression": "`failed_tasks`"
+                    },
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Job runs and failed tasks",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Newest first.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "attempt",
+                    "displayName": "Attempt"
+                  },
+                  {
+                    "fieldName": "result",
+                    "displayName": "Result"
+                  },
+                  {
+                    "fieldName": "minutes",
+                    "displayName": "Minutes"
+                  },
+                  {
+                    "fieldName": "failed_tasks",
+                    "displayName": "Failed task"
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "displayName": "Run"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "check_list",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quality",
+                  "fields": [
+                    {
+                      "name": "checked_time",
+                      "expression": "`checked_time`"
+                    },
+                    {
+                      "name": "attempt",
+                      "expression": "`attempt`"
+                    },
+                    {
+                      "name": "check_name",
+                      "expression": "`check_name`"
+                    },
+                    {
+                      "name": "problems",
+                      "expression": "`problems`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Quality gate checks",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Failed checks first, then the newest.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "checked_time",
+                    "displayName": "Checked"
+                  },
+                  {
+                    "fieldName": "attempt",
+                    "displayName": "Attempt"
+                  },
+                  {
+                    "fieldName": "check_name",
+                    "displayName": "Check"
+                  },
+                  {
+                    "fieldName": "problems",
+                    "displayName": "Problems"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "check_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quality",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "checked_time",
+                      "expression": "`checked_time`"
+                    },
+                    {
+                      "name": "count(check_name)",
+                      "expression": "COUNT(`check_name`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Quality gate: passed and failed checks",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "checked_time",
+                  "displayName": "Checked",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(check_name)",
+                  "displayName": "Checks",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "PASS",
+                        "color": "#3C9D7C"
+                      },
+                      {
+                        "value": "FAIL",
+                        "color": "#D1495B"
+                      },
+                      {
+                        "value": "ERROR",
+                        "color": "#E07A3F"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "update_minutes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_updates",
+                  "fields": [
+                    {
+                      "name": "scope",
+                      "expression": "`scope`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "sum(minutes)",
+                      "expression": "SUM(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Pipeline updates: minutes",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Started",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(minutes)",
+                  "displayName": "Minutes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "scope",
+                  "displayName": "Scope",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rule_failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rules",
+                  "fields": [
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "update_time",
+                      "expression": "`update_time`"
+                    },
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Rows that failed a rule, per update",
+                  "fields": []
+                },
+                "description": {
+                  "value": "One row can fail more than one rule.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "update_time",
+                  "displayName": "Update",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(failed)",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "table_name",
+                  "displayName": "Table name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rule_list",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rules",
+                  "fields": [
+                    {
+                      "name": "update_time",
+                      "expression": "`update_time`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "passed",
+                      "expression": "`passed`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Expectations: passed and failed rows per update",
+                  "fields": []
+                },
+                "description": {
+                  "value": "From the pipeline event log.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "update_time",
+                    "displayName": "Update"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule_name",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "passed",
+                    "displayName": "Passed"
+                  },
+                  {
+                    "fieldName": "failed",
+                    "displayName": "Failed"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "cost_usage",
+      "displayName": "Cost and usage",
+      "layout": [
+        {
+          "widget": {
+            "name": "usage_title",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Meridian Operations: cost and usage\n",
+                    "\n",
+                    "What uses compute, and which queries are slow? The last 30 days of the whole workspace.\n",
+                    "\n",
+                    "DBU is the unit Databricks uses to measure compute. Free Edition does not bill it. Usage can be about 12 hours late.\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "total_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage",
+                  "fields": [
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "DBU used",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(dbu)",
+                  "displayName": "DBU used"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "active_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage",
+                  "fields": [
+                    {
+                      "name": "countdistinct(usage_date)",
+                      "expression": "COUNT(DISTINCT `usage_date`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Days with usage",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(usage_date)",
+                  "displayName": "Days with usage"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "slowest_query",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_queries",
+                  "fields": [
+                    {
+                      "name": "max(seconds)",
+                      "expression": "MAX(`seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Slowest query, in seconds",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(seconds)",
+                  "displayName": "Slowest query, in seconds"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "dbu_per_day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "DBU per day, by product",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(dbu)",
+                  "displayName": "DBU",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "dbu_per_workload",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage",
+                  "fields": [
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    },
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "DBU by workload",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Which job, pipeline or warehouse used compute.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(dbu)",
+                  "displayName": "DBU",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "workload",
+                  "displayName": "Workload",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "slow_queries",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_queries",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "statement_type",
+                      "expression": "`statement_type`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "seconds",
+                      "expression": "`seconds`"
+                    },
+                    {
+                      "name": "waiting_seconds",
+                      "expression": "`waiting_seconds`"
+                    },
+                    {
+                      "name": "read_rows",
+                      "expression": "`read_rows`"
+                    },
+                    {
+                      "name": "query_start",
+                      "expression": "`query_start`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "The 50 slowest queries",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Waiting is time spent on starting compute or in the queue.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "statement_type",
+                    "displayName": "Type"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "seconds",
+                    "displayName": "Seconds"
+                  },
+                  {
+                    "fieldName": "waiting_seconds",
+                    "displayName": "Waiting (s)"
+                  },
+                  {
+                    "fieldName": "read_rows",
+                    "displayName": "Rows read"
+                  },
+                  {
+                    "fieldName": "query_start",
+                    "displayName": "Start of the query"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_sources",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_lineage",
+                  "fields": [
+                    {
+                      "name": "gold_table",
+                      "expression": "`gold_table`"
+                    },
+                    {
+                      "name": "source_layer",
+                      "expression": "`source_layer`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "last_seen",
+                      "expression": "`last_seen`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Where does Gold data come from?",
+                  "fields": []
+                },
+                "description": {
+                  "value": "From the lineage system table.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "gold_table",
+                    "displayName": "Gold table"
+                  },
+                  {
+                    "fieldName": "source_layer",
+                    "displayName": "Source layer"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table"
+                  },
+                  {
+                    "fieldName": "last_seen",
+                    "displayName": "Last seen"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F8FA",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#1F6F8B",
+        "#E07A3F",
+        "#7A5195",
+        "#3C9D7C",
+        "#D1495B",
+        "#8A8D91"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    },
+    "applyModeEnabled": false
+  }
+}
