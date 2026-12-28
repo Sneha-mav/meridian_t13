@@ -220,19 +220,12 @@
         {
           "widget": {
             "name": "health_title",
-            "spec": {
-              "widgetType": "text",
-              "version": 1,
-              "encodings": {
-                "text": {
-                  "lines": [
-                    "# Meridian Operations: run health\n",
-                    "\n",
-                    "Is the platform healthy, and where is it not? Times are in India time. System tables can be about one hour late.\n"
-                  ],
-                  "fields": []
-                }
-              }
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Meridian Operations: run health\n",
+                "\n",
+                "Is the platform healthy, and where is it not? Times are in India time. System tables can be about one hour late.\n"
+              ]
             }
           },
           "position": {
@@ -261,13 +254,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Result of the last run",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -276,8 +262,9 @@
                   "displayName": "Result of the last run"
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Result of the last run"
               }
             }
           },
@@ -307,13 +294,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Last run finished",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -322,8 +302,9 @@
                   "displayName": "Last run finished"
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Last run finished"
               }
             }
           },
@@ -353,18 +334,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Attempts that did not succeed",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Includes failures that a repair fixed later.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -373,8 +342,11 @@
                   "displayName": "Attempts that did not succeed"
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Attempts that did not succeed",
+                "showDescription": true,
+                "description": "Includes failures that a repair fixed later."
               }
             }
           },
@@ -404,13 +376,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Failed checks in the last quality gate",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -419,8 +384,9 @@
                   "displayName": "Failed checks in the last quality gate"
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Failed checks in the last quality gate"
               }
             }
           },
@@ -441,16 +407,16 @@
                   "datasetName": "ds_runs",
                   "fields": [
                     {
-                      "name": "result",
-                      "expression": "`result`"
-                    },
-                    {
                       "name": "started_at",
                       "expression": "`started_at`"
                     },
                     {
                       "name": "sum(minutes)",
                       "expression": "SUM(`minutes`)"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
                     }
                   ],
                   "disaggregated": false
@@ -458,18 +424,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Job runs: minutes and result",
-                  "fields": []
-                },
-                "description": {
-                  "value": "A repair is shown as a new attempt.",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
@@ -483,6 +437,13 @@
                 "y": {
                   "fieldName": "sum(minutes)",
                   "displayName": "Minutes",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -505,8 +466,11 @@
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Job runs: minutes and result",
+                "showDescription": true,
+                "description": "A repair is shown as a new attempt."
               }
             }
           },
@@ -527,12 +491,12 @@
                   "datasetName": "ds_tasks",
                   "fields": [
                     {
-                      "name": "sum(average_minutes)",
-                      "expression": "SUM(`average_minutes`)"
-                    },
-                    {
                       "name": "task_key",
                       "expression": "`task_key`"
+                    },
+                    {
+                      "name": "sum(average_minutes)",
+                      "expression": "SUM(`average_minutes`)"
                     }
                   ],
                   "disaggregated": false
@@ -540,29 +504,19 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Average minutes per task",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Successful task runs only.",
-                  "fields": []
-                }
-              },
               "version": 3,
-              "mark": {
-                "colors": [
-                  "#3672E9"
-                ]
-              },
               "widgetType": "bar",
               "encodings": {
                 "x": {
                   "fieldName": "sum(average_minutes)",
                   "displayName": "Minutes",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -571,12 +525,18 @@
                   "fieldName": "task_key",
                   "displayName": "Task",
                   "scale": {
-                    "type": "categorical"
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Average minutes per task",
+                "showDescription": true,
+                "description": "Successful task runs only."
               }
             }
           },
@@ -626,18 +586,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Job runs and failed tasks",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Newest first.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "table",
               "encodings": {
@@ -668,8 +616,11 @@
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Job runs and failed tasks",
+                "showDescription": true,
+                "description": "Newest first."
               }
             }
           },
@@ -715,18 +666,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Quality gate checks",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Failed checks first, then the newest.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "table",
               "encodings": {
@@ -753,8 +692,11 @@
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Quality gate checks",
+                "showDescription": true,
+                "description": "Failed checks first, then the newest."
               }
             }
           },
@@ -775,16 +717,16 @@
                   "datasetName": "ds_quality",
                   "fields": [
                     {
-                      "name": "status",
-                      "expression": "`status`"
-                    },
-                    {
                       "name": "checked_time",
                       "expression": "`checked_time`"
                     },
                     {
                       "name": "count(check_name)",
                       "expression": "COUNT(`check_name`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
                     }
                   ],
                   "disaggregated": false
@@ -792,13 +734,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Quality gate: passed and failed checks",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
@@ -812,6 +747,13 @@
                 "y": {
                   "fieldName": "count(check_name)",
                   "displayName": "Checks",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -838,8 +780,9 @@
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Quality gate: passed and failed checks"
               }
             }
           },
@@ -860,16 +803,16 @@
                   "datasetName": "ds_updates",
                   "fields": [
                     {
-                      "name": "scope",
-                      "expression": "`scope`"
-                    },
-                    {
                       "name": "started_at",
                       "expression": "`started_at`"
                     },
                     {
                       "name": "sum(minutes)",
                       "expression": "SUM(`minutes`)"
+                    },
+                    {
+                      "name": "scope",
+                      "expression": "`scope`"
                     }
                   ],
                   "disaggregated": false
@@ -877,13 +820,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Pipeline updates: minutes",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
@@ -897,6 +833,13 @@
                 "y": {
                   "fieldName": "sum(minutes)",
                   "displayName": "Minutes",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -909,8 +852,9 @@
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline updates: minutes"
               }
             }
           },
@@ -931,16 +875,16 @@
                   "datasetName": "ds_rules",
                   "fields": [
                     {
-                      "name": "table_name",
-                      "expression": "`table_name`"
-                    },
-                    {
                       "name": "update_time",
                       "expression": "`update_time`"
                     },
                     {
                       "name": "sum(failed)",
                       "expression": "SUM(`failed`)"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
                     }
                   ],
                   "disaggregated": false
@@ -948,18 +892,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Rows that failed a rule, per update",
-                  "fields": []
-                },
-                "description": {
-                  "value": "One row can fail more than one rule.",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
@@ -973,6 +905,13 @@
                 "y": {
                   "fieldName": "sum(failed)",
                   "displayName": "Failures",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -985,8 +924,11 @@
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Rows that failed a rule, per update",
+                "showDescription": true,
+                "description": "One row can fail more than one rule."
               }
             }
           },
@@ -1032,18 +974,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Expectations: passed and failed rows per update",
-                  "fields": []
-                },
-                "description": {
-                  "value": "From the pipeline event log.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "table",
               "encodings": {
@@ -1070,8 +1000,11 @@
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Expectations: passed and failed rows per update",
+                "showDescription": true,
+                "description": "From the pipeline event log."
               }
             }
           },
@@ -1093,21 +1026,14 @@
         {
           "widget": {
             "name": "usage_title",
-            "spec": {
-              "widgetType": "text",
-              "version": 1,
-              "encodings": {
-                "text": {
-                  "lines": [
-                    "# Meridian Operations: cost and usage\n",
-                    "\n",
-                    "What uses compute, and which queries are slow? The last 30 days of the whole workspace.\n",
-                    "\n",
-                    "DBU is the unit Databricks uses to measure compute. Free Edition does not bill it. Usage can be about 12 hours late.\n"
-                  ],
-                  "fields": []
-                }
-              }
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Meridian Operations: cost and usage\n",
+                "\n",
+                "What uses compute, and which queries are slow? The last 30 days of the whole workspace.\n",
+                "\n",
+                "DBU is the unit Databricks uses to measure compute. Free Edition does not bill it. Usage can be about 12 hours late.\n"
+              ]
             }
           },
           "position": {
@@ -1136,23 +1062,24 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "DBU used",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
                   "fieldName": "sum(dbu)",
-                  "displayName": "DBU used"
+                  "displayName": "DBU used",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "DBU used"
               }
             }
           },
@@ -1182,13 +1109,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Days with usage",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -1197,8 +1117,9 @@
                   "displayName": "Days with usage"
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Days with usage"
               }
             }
           },
@@ -1228,23 +1149,24 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Slowest query, in seconds",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
                   "fieldName": "max(seconds)",
-                  "displayName": "Slowest query, in seconds"
+                  "displayName": "Slowest query, in seconds",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Slowest query, in seconds"
               }
             }
           },
@@ -1265,16 +1187,16 @@
                   "datasetName": "ds_usage",
                   "fields": [
                     {
-                      "name": "product",
-                      "expression": "`product`"
-                    },
-                    {
                       "name": "usage_date",
                       "expression": "`usage_date`"
                     },
                     {
                       "name": "sum(dbu)",
                       "expression": "SUM(`dbu`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
                     }
                   ],
                   "disaggregated": false
@@ -1282,13 +1204,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "DBU per day, by product",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
@@ -1302,6 +1217,13 @@
                 "y": {
                   "fieldName": "sum(dbu)",
                   "displayName": "DBU",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -1314,8 +1236,9 @@
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "DBU per day, by product"
               }
             }
           },
@@ -1336,12 +1259,12 @@
                   "datasetName": "ds_usage",
                   "fields": [
                     {
-                      "name": "sum(dbu)",
-                      "expression": "SUM(`dbu`)"
-                    },
-                    {
                       "name": "workload",
                       "expression": "`workload`"
+                    },
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
                     }
                   ],
                   "disaggregated": false
@@ -1349,24 +1272,19 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "DBU by workload",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Which job, pipeline or warehouse used compute.",
-                  "fields": []
-                }
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
                 "x": {
                   "fieldName": "sum(dbu)",
                   "displayName": "DBU",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
@@ -1375,12 +1293,18 @@
                   "fieldName": "workload",
                   "displayName": "Workload",
                   "scale": {
-                    "type": "categorical"
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
                   }
                 }
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "DBU by workload",
+                "showDescription": true,
+                "description": "Which job, pipeline or warehouse used compute."
               }
             }
           },
@@ -1438,18 +1362,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "The 50 slowest queries",
-                  "fields": []
-                },
-                "description": {
-                  "value": "Waiting is time spent on starting compute or in the queue.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "table",
               "encodings": {
@@ -1488,8 +1400,11 @@
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "The 50 slowest queries",
+                "showDescription": true,
+                "description": "Waiting is time spent on starting compute or in the queue."
               }
             }
           },
@@ -1531,18 +1446,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "showDescription": true,
-                "title": {
-                  "value": "Where does Gold data come from?",
-                  "fields": []
-                },
-                "description": {
-                  "value": "From the lineage system table.",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "table",
               "encodings": {
@@ -1565,8 +1468,11 @@
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "frame": {
+                "showTitle": true,
+                "title": "Where does Gold data come from?",
+                "showDescription": true,
+                "description": "From the lineage system table."
               }
             }
           },
@@ -1613,7 +1519,6 @@
         "#8A8D91"
       ],
       "widgetHeaderAlignment": "LEFT"
-    },
-    "applyModeEnabled": false
+    }
   }
 }
