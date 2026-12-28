@@ -1,0 +1,11 @@
+# The operations dashboard. it exists only in production.
+targets:
+  prod:
+    resources:
+      dashboards:
+        operations_dashboard:
+          display_name: Meridian Operations
+          file_path: ../src/dashboards/meridian_operations.lvdash.json
+          warehouse_id: ${var.warehouse_id}
+          # false = every viewer needs their own permission on the system tables.
+          embed_credentials: false
