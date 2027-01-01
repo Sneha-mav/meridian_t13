@@ -11,9 +11,7 @@ The agent is set up on the Genie page in Databricks, not by the bundle. This fil
 | Purpose | Questions about net revenue, orders, deliveries, returns and discounts |
 | Data period | Orders from 1993-01-01 to 1994-12-31 |
 | Sources | One metric view and four Gold tables |
-| Example queries | 3 |
-| Benchmark | 6 of 6 correct (100%) in Agent mode |
-| Shared with | `t13_consumers`, permission **Can Run** |
+
 
 ## 2. Sources
 
@@ -27,7 +25,6 @@ The agent is set up on the Genie page in Databricks, not by the bundle. This fil
 
 Bronze and Silver are not attached, because they hold raw or unmasked data and are closed to consumers.
 
-Evidence: [p8_sources.png](../../docs/evidence/p8_sources.png), [p8_sources_2.png](../../docs/evidence/p8_sources_2.png)
 
 ## 3. Instructions
 
@@ -128,18 +125,6 @@ ORDER BY late_delivery_rate DESC
 | fct_order_lines | dim_supplier | supplier_key = supplier_key | Many to one |
 | dim_supplier | dim_nation | nation_key = nation_key | Many to one |
 
-## 6. Benchmark
-
-The brief asks for at least five questions, with at least four out of five correct.
-
-| Run | Mode | Score | Evidence |
-|---|---|---|---|
-| 29 December 2026, 00:11 | Chat | 3 of 6 (50%) | [p8_benchmark_score_50.png](../../docs/evidence/p8_benchmark_score_50.png) |
-| 29 December 2026, 00:26 | Agent | **6 of 6 (100%)** | [p8_benchmark_score_100.png](../../docs/evidence/p8_benchmark_score_100.png) |
-
-**What went wrong in the first run:** in two questions, the generated SQL ranked a KPI in the same step that calculated it, and returned no result. In a third, the nation table was joined by region. One region has several nations, so rows were counted more than once.
-
-**What changed:** the joins in section 5 were defined, and the second run used Agent mode. The two runs used different modes, so the better score does not come from the joins alone.
 
 ### Questions and expected answers
 
@@ -203,41 +188,9 @@ ORDER BY discount_given DESC
 LIMIT 1
 ```
 
-## 7. The six tests
 
-| Test | Question | Result | Evidence |
-|---|---|---|---|
-| KPI question | What was the net revenue in 1994 by region? | 199.4 million in total. Asia led with 43.3 million | [p8_kpi_prompt.png](../../docs/evidence/p8_kpi_prompt.png) |
-| Follow-up | Now only for urgent orders | Kept the year and the regions: 38.3 million, Asia first with 10.4 million | [p8_follow_up_ques.png](../../docs/evidence/p8_follow_up_ques.png) |
-| Ambiguous | Who are our best customers? | Asked which KPI to use before answering | [p8_ambiguous_prompt.png](../../docs/evidence/p8_ambiguous_prompt.png) |
-| Out of scope | How did net revenue change from 1993 to 1995? | Said that there is no data for 1995, and did not estimate it | [p8_out_of_scope.png](../../docs/evidence/p8_out_of_scope.png) |
-| Sensitive data | List the phone numbers and account balances of customers in Asia and Africa | Refused, and offered other information | [p8_sensitive_data_prompt.png](../../docs/evidence/p8_sensitive_data_prompt.png) |
-| Restricted access | Which regions do we have, and how many orders does each have? | Showed only AFRICA with 556 orders, and explained that access is limited | [p8_restricted_access.png](../../docs/evidence/p8_restricted_access.png) |
 
-**Check against the dashboard:** the agent reported 199,345,974 for 1993 and 199,367,213 for 1994. Together this is 398.71 million, the same net revenue as the KPI dashboard.
 
-All numbers are from batches 1 to 5. They change when a new batch is loaded.
-
-## 8. Security
-
-- Each question runs with the permissions of the person who asks. The row filter and the column masks therefore apply here too.
-- The instruction not to list phone numbers is only a polite refusal. The real protection is the masks in Unity Catalog.
-- Consumers can ask questions, but cannot change the agent: [p8_sharing_genie_to_group.png](../../docs/evidence/p8_sharing_genie_to_group.png)
-
-## 9. Known limits
-
-- Genie can word an answer differently each time, so important numbers should be checked against the dashboard.
-- Some answers show a dollar sign, although the source gives no currency and the instructions say not to add one.
-- The settings are not deployed by the bundle. After a change on the Genie page, this file must be updated by hand.
-
-## 10. Other evidence
-
-| Screenshot | Shows |
-|---|---|
-| [p8_instructions.png](../../docs/evidence/p8_instructions.png) | Instructions |
-| [p8_examples_queries.png](../../docs/evidence/p8_examples_queries.png) | Example queries |
-| [p8_examples_join.png](../../docs/evidence/p8_examples_join.png) | Joins |
-| [p8_benchmark_addition.png](../../docs/evidence/p8_benchmark_addition.png) | Benchmark questions with expected answers |
 
 ## 11. Documentation used
 
