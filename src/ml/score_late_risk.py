@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Score only lines that have no risk score yet, with the champion model. No training.
 import mlflow
 from mlflow import MlflowClient
@@ -26,6 +30,7 @@ LEFT ANTI JOIN {catalog}.gold.fct_late_risk r
 print("new lines:", len(df))
 
 # COMMAND ----------
+
 if len(df):
     features = ["lead_days", "quantity", "order_priority", "nation_key", "supplier_nation_key", "supplier_key"]
     df["risk_pct"] = (model.predict_proba(df[features])[:, 1] * 100).round(1)
