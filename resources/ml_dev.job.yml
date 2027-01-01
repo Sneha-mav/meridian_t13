@@ -1,0 +1,14 @@
+# ML feature, dev target only. No schedule: run it by hand after the main job.
+targets:
+  dev:
+    resources:
+      jobs:
+        meridian_ml_job:
+          name: meridian_${var.trainee}_ml_score
+          max_concurrent_runs: 1
+          tasks:
+            - task_key: score_late_risk
+              notebook_task:
+                notebook_path: ../src/ml/score_late_risk.py
+                base_parameters:
+                  catalog: ${var.catalog}
