@@ -22,7 +22,7 @@ resources:
 
       # Every day at 06:00 in India.
       schedule:
-        quartz_cron_expression: "0 0 6 * * ?"
+        quartz_cron_expression: "0 45 18 * * ?"
         timezone_id: Asia/Kolkata
         pause_status: ${var.schedule_status}
 
